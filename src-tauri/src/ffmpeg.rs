@@ -4,7 +4,7 @@ use crate::ffmpeg_export_command::{ExportOptions, GpuAcceleration};
 use crate::ffmpeg_path::{ffmpeg_path, source_is_available};
 use crate::ffmpeg_settings::FfmpegSource;
 use crate::ffmpeg_time_duration::FfmpegTimeDuration;
-use crate::ffprobe::{get_video_audio_streams_info, get_video_streams_info};
+use crate::ffprobe::{get_video_audio_streams_info, get_video_stream_info, get_video_streams_info};
 use crate::select_new_video_file_command::AudioStreamFilePath;
 use crate::temp_cleanup::media_cache_dir;
 use base64::Engine;
@@ -507,6 +507,8 @@ fn run_ffmpeg_task(ffmpeg_task: Arc<RwLock<FfmpegTask>>) -> impl Future<Output =
 
                         let video_codec = options.video_codec.as_deref();
                         let has_audio = !matches!(video_codec, Some("gif" | "libwebp_anim"));
+                        // Older FFmpeg versions discard frame-rate metadata in setpts.
+                        let frame_rate = options.frame_rate.or_else(|| get_video_stream_info(&options.input_path)?.frame_rate);
 
                         let mut video_filter = String::from("[0:v]setpts=PTS-STARTPTS");
                         if gpu_acceleration.is_some() {
@@ -519,7 +521,7 @@ fn run_ffmpeg_task(ffmpeg_task: Arc<RwLock<FfmpegTask>>) -> impl Future<Output =
                             video_filter.push_str(&format!(",scale={resolution}"));
                         }
                         if video_codec == Some("gif") {
-                            if let Some(frame_rate) = options.frame_rate {
+                            if let Some(frame_rate) = frame_rate {
                                 video_filter.push_str(&format!(",fps={frame_rate}"));
                             }
                             video_filter.push_str(
@@ -619,7 +621,7 @@ fn run_ffmpeg_task(ffmpeg_task: Arc<RwLock<FfmpegTask>>) -> impl Future<Output =
 
                         // GIF already got its rate from the fps filter before the palette was built
                         if video_codec != Some("gif")
-                            && let Some(frame_rate) = options.frame_rate
+                            && let Some(frame_rate) = frame_rate
                         {
                             ffmpeg_command.arg("-r");
                             ffmpeg_command.arg(frame_rate.to_string().as_str());
