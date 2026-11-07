@@ -18,6 +18,12 @@
 
 [![GitHub Release](https://img.shields.io/github/v/release/Neisvestney/qw-cat?display_name=release&style=flat-square&label=Latest%20version)](https://github.com/Neisvestney/qw-cat/releases/latest)
 
+Made for **NVIDIA ShadowPlay** clips. ShadowPlay saves your microphone on a separate audio track, and most players
+and messengers (Discord, Telegram, etc.) play only the first one, so your voice is gone. Qw Cat lets you trim the
+clip, mix the game and mic tracks into one with the volume you want, and export it ready to share.
+
+Also works with OBS, AMD Adrenalin and any other multi-track video.
+
 ![Screenshot](src/assets/app_demo.png)
 
 Built with Tauri v2 and React, powered by FFmpeg.
