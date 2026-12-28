@@ -15,6 +15,9 @@ mod open_devtools_command;
 mod path_exists_command;
 mod playback_copy_command;
 mod recent_videos;
+mod recording_settings;
+mod recordings;
+mod thumbnail;
 mod select_new_video_file_command;
 mod temp_cleanup;
 
@@ -33,6 +36,9 @@ use crate::logs_store::{LogsStore, get_logs, get_logs_store_target};
 use crate::open_devtools_command::open_devtools;
 use crate::path_exists_command::path_exists;
 use crate::playback_copy_command::prepare_playback_copy;
+use crate::recording_settings::{get_recording_settings, set_recording_settings};
+use crate::recordings::{get_recordings, open_recording};
+use crate::thumbnail::recording_thumbnail;
 use crate::recent_videos::{get_recent_videos, open_recent_video, remove_recent_video};
 use crate::select_new_video_file_command::select_new_video_file;
 use crate::temp_cleanup::{cleanup_temp, init_media_cache_dir};
@@ -101,6 +107,11 @@ pub fn run() {
             get_gpu_vendors,
             get_custom_export_presets,
             save_custom_export_presets,
+            get_recording_settings,
+            set_recording_settings,
+            get_recordings,
+            open_recording,
+            recording_thumbnail,
             get_recent_videos,
             open_recent_video,
             remove_recent_video,

@@ -1,13 +1,11 @@
-use crate::ffmpeg_path::{ffmpeg_is_installed, ffmpeg_path};
-use crate::ffprobe::BackgroundCommand;
 use crate::select_new_video_file_command::select_new_video_file_inner;
+use crate::thumbnail::generate_thumbnail;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use log::{error, warn};
 use serde::{Deserialize, Serialize};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager, async_runtime};
@@ -83,40 +81,6 @@ fn thumbnail_name(path: &str) -> String {
     format!("{:016x}.jpg", hasher.finish())
 }
 
-fn generate_thumbnail(video_path: &str, out_path: &Path, duration: f64) -> anyhow::Result<()> {
-    if !ffmpeg_is_installed() {
-        anyhow::bail!("ffmpeg is not installed");
-    }
-    if let Some(dir) = out_path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-
-    // A frame a bit into the video, the first one is often black
-    let seek = (duration * 0.1).clamp(0.0, 10.0);
-
-    #[rustfmt::skip]
-    let status = Command::new(ffmpeg_path())
-        .create_no_window()
-        .args([
-            "-y",
-            "-ss", &format!("{seek:.3}"),
-            "-i", video_path,
-            "-frames:v", "1",
-            "-vf", "scale=320:-2",
-            "-q:v", "5",
-        ])
-        .arg(out_path)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()?;
-
-    if !status.success() || !out_path.exists() {
-        anyhow::bail!("ffmpeg exited with {status}");
-    }
-    Ok(())
-}
-
 pub fn record_recent_video(app_handle: AppHandle, path: String, duration: f64) {
     async_runtime::spawn_blocking(move || {
         if let Err(e) = record_recent_video_inner(&app_handle, path, duration) {
@@ -153,6 +117,7 @@ fn record_recent_video_inner(app_handle: &AppHandle, path: String, duration: f64
     if cached {
         return Ok(());
     }
+    let _permit = futures::executor::block_on(crate::thumbnail::SLOTS.acquire())?;
     if let Err(e) = generate_thumbnail(&path, &thumbnail_path, duration) {
         warn!("Can't generate thumbnail for {path}: {e:?}");
         return Ok(());

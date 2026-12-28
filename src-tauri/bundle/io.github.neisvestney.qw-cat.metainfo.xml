@@ -51,6 +51,15 @@
   </screenshots>
 
   <releases>
+    <release version="1.1.0" date="2026-12-28">
+      <url>https://github.com/Neisvestney/qw-cat/releases/tag/v1.1.0</url>
+
+      <description>
+        <ul>
+          <li>Open your five latest recordings directly from the start page. The list refreshes when you switch back to Qw Cat.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.1" date="2026-11-08">
       <url>https://github.com/Neisvestney/qw-cat/releases/tag/v1.0.1</url>
 

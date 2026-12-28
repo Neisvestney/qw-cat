@@ -11,6 +11,13 @@ import {
   getIntegratedServerState,
   GpuAcceleration,
   getRecentVideos,
+  getRecordingSettings,
+  setRecordingSettings,
+  RecordingSettings,
+  Recording,
+  getRecordings,
+  recordingThumbnail,
+  openRecording,
   openRecentVideo,
   RecentVideo,
   removeRecentVideo,
@@ -26,6 +33,7 @@ import {emit} from "@tauri-apps/api/event";
 import {AsyncEventsDisposer, createAsyncEventsDisposer} from "../lib/createAsyncEventsDisposer.ts";
 import {EXPORT_PRESETS, fromCustomExportPreset} from "../lib/exportPresets.ts";
 
+const RECORDINGS_KEY = "recordings.hasRecordings";
 const PREFER_GPU_KEY = "export.preferGpu";
 const LAST_PRESET_KEY = "export.lastPreset";
 
@@ -68,6 +76,93 @@ class AppStateStore {
   customExportPresets: CustomExportPreset[] = [];
 
   recentVideos: RecentVideo[] = [];
+
+  recordings: (Recording & {failed?: boolean})[] = [];
+  recordingSettings: RecordingSettings | null = null;
+  showRecordingSkeleton = !["false", "disabled"].includes(readStorage(RECORDINGS_KEY) ?? "");
+  private recordingLimit = 0;
+  private recordingGeneration = 0;
+
+  async loadRecordingSettings() {
+    const settings = await getRecordingSettings();
+    runInAction(() => {
+      this.recordingSettings = settings;
+      if (!settings.enabled) this.showRecordingSkeleton = false;
+    });
+  }
+
+  async saveRecordingSettings(settings: RecordingSettings) {
+    await setRecordingSettings({settings});
+    runInAction(() => {
+      if (!settings.enabled) {
+        writeStorage(RECORDINGS_KEY, "disabled");
+      } else if (
+        !this.recordingSettings?.enabled ||
+        settings.folder != this.recordingSettings.folder
+      ) {
+        writeStorage(RECORDINGS_KEY, "unknown");
+      }
+      this.recordingSettings = settings;
+      this.recordings = [];
+      this.showRecordingSkeleton = settings.enabled && readStorage(RECORDINGS_KEY) != "false";
+    });
+    void this.refreshRecordings(this.recordingLimit);
+  }
+
+  refreshVisibleRecordings() {
+    return this.refreshRecordings(this.recordingLimit);
+  }
+
+  async refreshRecordings(limit: number) {
+    this.recordingLimit = limit;
+    const generation = ++this.recordingGeneration;
+    if (!limit) return;
+    try {
+      if (!this.recordingSettings) await this.loadRecordingSettings();
+      if (generation != this.recordingGeneration || !this.recordingSettings?.enabled) return;
+      const videos = await getRecordings({limit});
+      if (generation != this.recordingGeneration) return;
+      const present = String(videos.length > 0);
+      if (readStorage(RECORDINGS_KEY) != present) writeStorage(RECORDINGS_KEY, present);
+      runInAction(() => {
+        this.recordings = videos;
+        this.showRecordingSkeleton = false;
+      });
+      for (const video of this.recordings) {
+        if (!video.thumbnail) void this.loadRecordingThumbnail(video, generation);
+      }
+    } catch (e) {
+      console.error("Can't scan recordings", e);
+      if (generation == this.recordingGeneration)
+        runInAction(() => {
+          this.showRecordingSkeleton = false;
+        });
+    }
+  }
+
+  private async loadRecordingThumbnail(video: Recording & {failed?: boolean}, generation: number) {
+    const {path, modifiedAt} = video;
+    try {
+      const thumbnail = await recordingThumbnail({path, modifiedAt});
+      runInAction(() => {
+        video.thumbnail = thumbnail;
+      });
+    } catch {
+      runInAction(() => {
+        video.failed = true;
+      });
+      if (generation == this.recordingGeneration && Math.abs(Date.now() - modifiedAt) < 5000) {
+        setTimeout(() => {
+          if (generation == this.recordingGeneration && !this.currentVideo)
+            void this.refreshRecordings(this.recordingLimit);
+        }, 2000);
+      }
+    }
+  }
+
+  openRecording(path: string) {
+    return this.openListedVideo(path, true);
+  }
 
   get exportPresets() {
     return [...EXPORT_PRESETS, ...this.customExportPresets.map(fromCustomExportPreset)];
@@ -189,6 +284,7 @@ class AppStateStore {
 
   openSettingsDialog() {
     this.settingsDialogOpen = true;
+    if (!this.recordingSettings) void this.loadRecordingSettings().catch(console.error);
     this.loadFfmpegSettings().catch((e) => console.error("Can't load ffmpeg settings", e));
   }
 
@@ -226,19 +322,24 @@ class AppStateStore {
     }
   }
 
-  async openRecentVideo(path: string) {
+  openRecentVideo(path: string) {
+    return this.openListedVideo(path, false);
+  }
+
+  private async openListedVideo(path: string, recording: boolean) {
     if (this.selectNewVideoFileDisabled) return;
 
     this.filePickingInProgress = true;
     try {
-      await openRecentVideo({path});
+      await (recording ? openRecording({path}) : openRecentVideo({path}));
     } catch (e) {
-      console.error("Can't open recent video", e);
+      console.error("Can't open video", e);
       runInAction(() => {
         this.filePickingInProgress = false;
         this.fileProcessingInfo = false;
       });
-      await this.loadRecentVideos();
+      if (recording) await this.refreshRecordings(this.recordingLimit);
+      else await this.loadRecentVideos();
     }
   }
 

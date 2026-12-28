@@ -13,6 +13,7 @@ import {
   InputAdornment,
   Radio,
   RadioGroup,
+  Switch,
   TextField,
   Typography,
 } from "@mui/material";
@@ -36,12 +37,19 @@ const SettingsDialog = observer(() => {
   // Can't be dismissed until a source is picked
   const firstRun = store.ffmpegSourceRequired;
 
+  const [folder, setFolder] = useState<string | null>(null);
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const recordings = store.recordingSettings;
+  const showRecordings = enabled ?? recordings?.enabled ?? true;
+  const recordingDir = folder ?? recordings?.folder ?? "";
   const [source, setSource] = useState<FfmpegSource>("downloaded");
   const [customDir, setCustomDir] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const reset = () => {
+    setFolder(null);
+    setEnabled(null);
     setSource(state?.settings.source ?? "downloaded");
     setCustomDir(state?.settings.customDir ?? "");
     setError(null);
@@ -62,6 +70,11 @@ const SettingsDialog = observer(() => {
     setError(null);
     try {
       await store.saveFfmpegSettings({source, customDir: customDir.trim() || null});
+      if (!firstRun && recordings && (folder != null || enabled != null)) {
+        await store.saveRecordingSettings({enabled: showRecordings, folder: recordingDir || null});
+      } else if (showRecordings) {
+        void store.refreshVisibleRecordings();
+      }
       store.closeSettingsDialog();
     } catch (e) {
       setError(String(e));
@@ -147,6 +160,58 @@ const SettingsDialog = observer(() => {
               },
             }}
           />
+        )}
+        {!firstRun && recordings && (
+          <>
+            <FormControlLabel
+              sx={{mt: 2}}
+              label="Show recordings on the start page"
+              control={
+                <Switch
+                  disabled={saving}
+                  checked={showRecordings}
+                  onChange={(_, checked) => setEnabled(checked)}
+                />
+              }
+            />
+            <TextField
+              fullWidth
+              size="small"
+              sx={{mt: 1}}
+              label="Recordings folder"
+              helperText="Includes subfolders"
+              value={recordingDir || "System Videos folder"}
+              disabled={saving || !showRecordings}
+              slotProps={{
+                input: {
+                  readOnly: true,
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      {recordingDir && (
+                        <Button disabled={saving || !showRecordings} onClick={() => setFolder("")}>
+                          Reset
+                        </Button>
+                      )}
+                      <IconButton
+                        edge="end"
+                        aria-label="Choose recordings folder"
+                        disabled={saving || !showRecordings}
+                        onClick={async () => {
+                          const dir = await openDialog({
+                            directory: true,
+                            defaultPath: recordingDir || undefined,
+                          });
+                          if (typeof dir == "string") setFolder(dir);
+                        }}
+                      >
+                        <FolderOpenIcon />
+                      </IconButton>
+                    </InputAdornment>
+                  ),
+                },
+              }}
+            />
+          </>
         )}
         {error && (
           <Alert severity="error" sx={{mt: 2}}>
