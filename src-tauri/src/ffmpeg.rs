@@ -884,7 +884,9 @@ fn handle_ffmpeg_progress(p: FfmpegProgress, ffmpeg_task: &Arc<RwLock<FfmpegTask
             return;
         }
 
-        let progress = FfmpegTimeDuration::from_str(&p.time)
+        let progress = p
+            .time
+            .parse::<FfmpegTimeDuration>()
             .map(FfmpegTimeDuration::as_seconds)
             .unwrap_or_default()
             / total_duration;

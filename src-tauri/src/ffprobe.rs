@@ -109,7 +109,7 @@ struct FfprobeVideoStreams {
 fn parse_frame_rate(rate: &str) -> Option<f64> {
     let (num, den) = rate.split_once('/')?;
     let (num, den) = (num.parse::<f64>().ok()?, den.parse::<f64>().ok()?);
-    (num > 0.0 && den > 0.0).then(|| num / den)
+    if num > 0.0 && den > 0.0 { Some(num / den) } else { None }
 }
 
 pub fn get_video_stream_info(path: impl AsRef<str>) -> Option<VideoStreamInfo> {

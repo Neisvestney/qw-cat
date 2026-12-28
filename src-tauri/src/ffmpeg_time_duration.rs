@@ -32,8 +32,8 @@ const MILLIS_PER_SEC: f64 = 1_000.0;
 /// use ffmpeg_sidecar::ffmpeg_time_duration::FfmpegTimeDuration;
 /// use ffmpeg_sidecar::command::FfmpegCommand;
 ///
-/// let second = FfmpegTimeDuration::from_str("00:00:01").unwrap();
-/// let hundred_milliseconds = FfmpegTimeDuration::from_str("100ms").unwrap();
+/// let second = "00:00:01".parse::<FfmpegTimeDuration>().unwrap();
+/// let hundred_milliseconds = "100ms".parse::<FfmpegTimeDuration>().unwrap();
 ///
 /// assert_eq!(second.as_seconds(), 1.0);
 /// assert_eq!(hundred_milliseconds.as_seconds(), 0.1);
@@ -78,7 +78,7 @@ impl FfmpegTimeDuration {
 
     #[must_use]
     #[allow(clippy::manual_strip)]
-    pub fn from_str(str: &str) -> Option<Self> {
+    fn parse_duration(str: &str) -> Option<Self> {
         let str = str.trim();
 
         // Handle negative values
@@ -184,15 +184,15 @@ impl TryFrom<String> for FfmpegTimeDuration {
     type Error = ParseFfmpegTimeStrError;
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
-        FfmpegTimeDuration::from_str(&value).ok_or(ParseFfmpegTimeStrError)
+        value.parse()
     }
 }
 
-impl TryFrom<&str> for FfmpegTimeDuration {
-    type Error = ParseFfmpegTimeStrError;
+impl std::str::FromStr for FfmpegTimeDuration {
+    type Err = ParseFfmpegTimeStrError;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
-        FfmpegTimeDuration::from_str(value).ok_or(ParseFfmpegTimeStrError)
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        Self::parse_duration(value).ok_or(ParseFfmpegTimeStrError)
     }
 }
 
